@@ -1,0 +1,82 @@
+/* GeoPulse Dashboard Custom Styling */
+
+.stApp {
+    background: linear-gradient(180deg, #0B1120 0%, #0F172A 100%);
+    color: #F8FAFC;
+}
+
+.geopulse-header {
+    padding: 0.4rem 0 0.8rem 0;
+}
+
+.geopulse-badge {
+    display: inline-block;
+    background: rgba(14, 165, 233, 0.16);
+    color: #38BDF8;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 999px;
+    padding: 2px 12px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    margin-bottom: 0.35rem;
+}
+
+.geopulse-title {
+    margin: 0;
+    font-size: 1.85rem;
+    font-weight: 700;
+    color: #F8FAFC;
+    line-height: 1.2;
+}
+
+.geopulse-subtitle {
+    margin: 0.2rem 0 0 0;
+    color: #94A3B8;
+    font-size: 0.96rem;
+}
+
+.geopulse-refresh-card {
+    background: rgba(30, 41, 59, 0.7);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 10px;
+    padding: 0.65rem 0.9rem;
+    text-align: right;
+}
+
+.refresh-label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    color: #94A3B8;
+    letter-spacing: 0.06em;
+}
+
+.refresh-value {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: #38BDF8;
+    margin-top: 2px;
+}
+
+.refresh-sub {
+    font-size: 0.75rem;
+    color: #CBD5E1;
+    margin-top: 2px;
+}
+
+div[data-testid="stMetric"] {
+    background: rgba(30, 41, 59, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+}
+
+div[data-testid="stMetricLabel"] {
+    color: #94A3B8 !important;
+    font-size: 0.8rem !important;
+}
+
+div[data-testid="stMetricValue"] {
+    color: #F8FAFC !important;
+    font-weight: 700 !important;
+}

@@ -23,6 +23,7 @@ dbt-snowflake>=1.7.0
 apache-airflow>=2.8.0
 
 # Visualization & Dashboard
+streamlit>=1.32.0
 keplergl>=0.3.2
 plotly>=5.18.0
 
