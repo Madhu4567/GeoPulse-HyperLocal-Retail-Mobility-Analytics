@@ -57,6 +57,9 @@ class DbtLocalRunner:
         # Strip other jinja comments or tags
         sql = re.sub(r"\{%.*?%\}", "", sql)
         sql = re.sub(r"\{#.*?#\}", "", sql)
+        # Preserve ISO date/timestamp strings in SQLite instead of NUMERIC truncation to year integer
+        sql = re.sub(r"CAST\(([^)]+?)\s+AS\s+DATE\)", r"DATE(\1)", sql, flags=re.IGNORECASE)
+        sql = re.sub(r"CAST\(([^)]+?)\s+AS\s+TIMESTAMP\)", r"CAST(\1 AS TEXT)", sql, flags=re.IGNORECASE)
         return sql.strip()
 
     def run_model(self, model_name: str, sql_path: Path) -> pd.DataFrame:

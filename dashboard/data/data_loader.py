@@ -156,7 +156,7 @@ def _load_bundle_uncached() -> DashboardDataBundle:
         lon_col="longitude",
     )
     if validations["stores"].is_valid:
-        stores_df = stores_df[stores_df["store_status"] == "active"].copy()
+        stores_df = stores_df[stores_df["store_status"] == "active"].drop_duplicates(subset=["store_id"]).copy()
         stores_df["region"] = stores_df.apply(
             lambda r: infer_region_from_store(r["store_name"], r["zone_id"]), axis=1
         )
@@ -193,6 +193,7 @@ def _load_bundle_uncached() -> DashboardDataBundle:
         ["visit_id", "user_id", "store_id", "arrival_time", "dwell_time_minutes", "visit_date", "zone_id"],
     )
     if validations["visits"].is_valid:
+        visits_df = visits_df.drop_duplicates(subset=["visit_id"]).copy()
         ts = pd.to_datetime(visits_df["arrival_time"], errors="coerce", utc=True)
         visits_df["hour_of_day"] = ts.dt.hour
         visits_df["day_of_week"] = ts.dt.day_name()

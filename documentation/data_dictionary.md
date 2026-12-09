@@ -1,391 +1,97 @@
 # GeoPulse — Data Dictionary
 
-> **Document**: Data Dictionary
-> **Project**: GeoPulse — Hyper-Local Retail Mobility Analytics
-> **Phase**: Day 3 — Database & Schema Design
-> **Last Updated**: 2026-11-15
-> **Status**: DRAFT
-
----
-
-## Table of Contents
-
-1. [Global Standards & Conventions](#1-global-standards--conventions)
-2. [RAW Schema](#2-raw-schema)
-3. [STAGING Schema](#3-staging-schema)
-4. [INTERMEDIATE Schema](#4-intermediate-schema)
-5. [MARTS Schema](#5-marts-schema)
-6. [Enumeration Reference](#6-enumeration-reference)
+> **Document:** Complete As-Built Data Dictionary  
+> **Project:** GeoPulse — Hyper-Local Retail Mobility Analytics  
+> **Study Area:** Manhattan Core, New York City (`40.70–40.82°N, -74.02 to -73.93°W`)  
+> **Last Updated:** 2026-12-09  
 
 ---
 
 ## 1. Global Standards & Conventions
 
-### Coordinate Reference System
-
-| Property | Value |
-|----------|-------|
-| **CRS** | WGS 84 |
-| **EPSG Code** | 4326 |
-| **Latitude Range** | -90.0 to +90.0 (decimal degrees) |
-| **Longitude Range** | -180.0 to +180.0 (decimal degrees) |
-| **Geometry Format** | Well-Known Text (WKT) stored as `VARCHAR` |
-
-### Timestamp Standard
-
-| Property | Value |
-|----------|-------|
-| **Time Zone** | UTC (Coordinated Universal Time) |
-| **Snowflake Type** | `TIMESTAMP_NTZ` (no time zone) |
-| **Format** | ISO 8601: `YYYY-MM-DDTHH:MI:SS.FFF` |
-
-### ID Conventions
-
-| Entity | Prefix | Format Example | Max Length |
-|--------|--------|----------------|-----------|
-| User | `USR_` | `USR_00001` | 50 chars |
-| Store | `STR_` | `STR_00042` | 50 chars |
-| Zone | `ZN_` | `ZN_00007` | 50 chars |
-| Visit | `VST_` | `VST_USR00001_STR00042_20260115` | 100 chars |
-
-### Unit Conventions
-
-| Measurement | Unit | Precision |
-|-------------|------|-----------|
-| Distance | Kilometers (km) | 3 decimal places |
-| Dwell Time | Minutes | 1 decimal place |
-| Area | Square kilometers (km²) | 4 decimal places |
-| GPS Accuracy | Meters (m) | 1 decimal place |
-| Percentages | 0–100 scale | 2 decimal places |
+| Property | Standard |
+|---|---|
+| **Coordinate Reference System** | WGS 84 (`EPSG:4326`) |
+| **Latitude / Longitude Bounds** | Lat `[-90, 90]`, Lon `[-180, 180]`; Manhattan Study Box: Lat `[40.70, 40.82]`, Lon `[-74.02, -73.93]` |
+| **Geometry Representation** | Well-Known Text (`POLYGON(...)`) in CSVs & `FeatureCollection` in GeoJSON |
+| **Timestamps & Dates** | UTC ISO-8601 (`YYYY-MM-DDTHH:MM:SSZ`) and ISO Date (`YYYY-MM-DD`) |
+| **Identifier Prefixes** | `USR_###`, `STR_###`, `ZN_###`, `VST_######`, `LOC_######` |
+| **Metric Units** | Distance: km; Dwell: minutes; Area: $\text{km}^2$ (geodesic); Risk Score: `0–100` |
 
 ---
 
-## 2. RAW Schema
+## 2. Raw & Reference Datasets (`data/raw/`, `data/reference/`)
 
-### 2.1 `RAW.raw_gps_mobility`
+### 2.1 `data/raw/gps_mobility.csv` (`25,152` rows)
+| Column | Type | Description | Validation |
+|---|---|---|---|
+| `user_id` | `VARCHAR` | Anonymized device ID (`USR_0001`–`USR_0500`) | Non-null (`null` rows quarantined) |
+| `timestamp` | `TIMESTAMP` | UTC observation time (`2026-11-01` – `2026-11-07`) | Valid ISO-8601 timestamp |
+| `latitude` | `FLOAT` | Observation latitude (WGS84) | In `[40.70, 40.82]` after cleaning |
+| `longitude` | `FLOAT` | Observation longitude (WGS84) | In `[-74.02, -73.93]` after cleaning |
+| `accuracy` | `FLOAT` | Horizontal GPS accuracy (meters) | Filtered to `0 < accuracy <= 100` |
+| `location_id` | `VARCHAR` | Unique ping identifier | Preserved in raw/cleaned; stripped from browser map layers |
 
-> Synthetic GPS pings representing user mobility across the study area.
+### 2.2 `data/reference/store_locations.csv` (`30` rows; `26` active, `4` inactive)
+| Column | Type | Description | Validation |
+|---|---|---|---|
+| `store_id` | `VARCHAR` | Primary Key (`STR_001`–`STR_030`) | Unique, non-null |
+| `store_name` | `VARCHAR` | Brand & district label | Non-empty |
+| `store_category` | `VARCHAR` | Retail category (7 enums: Grocery, Fashion, Electronics, Pharmacy, Convenience, Department Store, Cafe & Bakery) | Valid category enum |
+| `latitude`, `longitude` | `FLOAT` | Store coordinates (WGS84) | Valid study area bounds |
+| `store_status` | `VARCHAR` | `active` or `inactive` | Valid enum |
 
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `user_id` | `VARCHAR(50)` | N | Unique user identifier | `USR_00001` | NOT NULL; must match `^USR_\d+$`; max 50 chars |
-| `timestamp` | `TIMESTAMP_NTZ` | N | UTC time of GPS ping | `2026-01-15T09:32:15.000` | NOT NULL; must be valid timestamp; no future dates |
-| `latitude` | `FLOAT` | N | Latitude in decimal degrees | `51.5074` | NOT NULL; range [-90, 90] |
-| `longitude` | `FLOAT` | N | Longitude in decimal degrees | `-0.1278` | NOT NULL; range [-180, 180] |
-| `accuracy` | `FLOAT` | Y | GPS accuracy radius in meters | `12.5` | If present, must be > 0 |
-| `_loaded_at` | `TIMESTAMP_NTZ` | Y | Timestamp when row was loaded | `2026-01-16T00:00:00.000` | Auto-populated; DEFAULT CURRENT_TIMESTAMP() |
-
-**Primary Key**: `(user_id, timestamp)`
-
----
-
-### 2.2 `RAW.raw_retail_stores`
-
-> Master data for retail store locations and attributes.
-
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `store_id` | `VARCHAR(50)` | N | Unique store identifier | `STR_00042` | NOT NULL; must match `^STR_\d+$`; max 50 chars |
-| `store_name` | `VARCHAR(255)` | N | Human-readable store name | `Fresh Mart Central` | NOT NULL; non-empty after trim |
-| `latitude` | `FLOAT` | N | Store latitude (WGS 84) | `51.5155` | NOT NULL; range [-90, 90] |
-| `longitude` | `FLOAT` | N | Store longitude (WGS 84) | `-0.0922` | NOT NULL; range [-180, 180] |
-| `store_category` | `VARCHAR(50)` | N | Business category | `grocery` | NOT NULL; must be valid enum value (see §6) |
-| `opening_date` | `DATE` | Y | Date the store opened | `2024-03-15` | If present, must be ≤ current date |
-| `store_status` | `VARCHAR(20)` | N | Operational status | `active` | NOT NULL; must be valid enum value (see §6); DEFAULT 'active' |
-| `_loaded_at` | `TIMESTAMP_NTZ` | Y | Row load timestamp | `2026-01-16T00:00:00.000` | Auto-populated; DEFAULT CURRENT_TIMESTAMP() |
-
-**Primary Key**: `store_id`
+### 2.3 `data/reference/commercial_zones.csv` (`6` rows)
+| Column | Type | Description |
+|---|---|---|
+| `zone_id` | `VARCHAR` | Primary Key (`ZN_001`–`ZN_006`) |
+| `zone_name` | `VARCHAR` | Commercial corridor name (e.g., *Midtown / Herald Square Retail Core*) |
+| `zone_type` | `VARCHAR` | Shopping District, Main Market, Mixed Commercial-Residential Area, Business District, Retail Complex, Local Market |
+| `geometry` | `TEXT (WKT)` | Closed WGS84 `POLYGON(...)` |
+| `area_sq_km` | `FLOAT` | Geodesic spherical-excess area (`0.98–1.34 km²`) |
+| `created_at` | `TIMESTAMP` | UTC generation timestamp |
 
 ---
 
-### 2.3 `RAW.raw_commercial_zones`
+## 3. Processed Spatial & Zoning Datasets (`data/processed/`)
 
-> Commercial zone boundary definitions with WKT geometry.
+### 3.1 `cleaned_gps_mobility.csv` (`22,991` rows) & `nearest_store_mapping.csv` (`22,991` rows)
+Adds `nearest_store_id`, `distance_km` (Haversine distance to nearest active store), and `within_distance_threshold` (`True` if $\le 5.0\text{ km}$).
 
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `zone_id` | `VARCHAR(50)` | N | Unique zone identifier | `ZN_00007` | NOT NULL; must match `^ZN_\d+$`; max 50 chars |
-| `zone_name` | `VARCHAR(255)` | N | Human-readable zone name | `Canary Wharf Mall` | NOT NULL; non-empty after trim |
-| `zone_type` | `VARCHAR(50)` | N | Zone classification | `mall` | NOT NULL; must be valid enum value (see §6) |
-| `geometry` | `VARCHAR(16777216)` | N | Zone boundary in WKT | `POLYGON((-0.1 51.5, ...))` | NOT NULL; must be valid WKT POLYGON or MULTIPOLYGON |
-| `area_sq_km` | `FLOAT` | N | Zone area | `0.4500` | NOT NULL; must be > 0 |
-| `_loaded_at` | `TIMESTAMP_NTZ` | Y | Row load timestamp | `2026-01-16T00:00:00.000` | Auto-populated; DEFAULT CURRENT_TIMESTAMP() |
-
-**Primary Key**: `zone_id`
-
----
-
-## 3. STAGING Schema
-
-### 3.1 `STAGING.stg_gps_mobility`
-
-> Cleaned, validated, and enriched GPS mobility data.
-
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `user_id` | `VARCHAR(50)` | N | Trimmed user ID | `USR_00001` | From RAW; trimmed; non-null validated |
-| `timestamp` | `TIMESTAMP_NTZ` | N | UTC timestamp of ping | `2026-01-15T09:32:15.000` | From RAW; non-null validated |
-| `latitude` | `FLOAT` | N | Validated latitude | `51.5074` | Range-checked [-90, 90] |
-| `longitude` | `FLOAT` | N | Validated longitude | `-0.1278` | Range-checked [-180, 180] |
-| `accuracy` | `FLOAT` | Y | GPS accuracy in meters | `12.5` | Positive if present |
-| `date_only` | `DATE` | N | Date extracted from timestamp | `2026-01-15` | Derived: `CAST(timestamp AS DATE)` |
-| `hour_of_day` | `INTEGER` | N | Hour extracted (0–23) | `9` | Derived: `EXTRACT(HOUR FROM timestamp)` |
-| `day_of_week` | `INTEGER` | N | Day of week (0=Mon…6=Sun) | `3` | Derived: `DAYOFWEEK(timestamp)` |
-| `_loaded_at` | `TIMESTAMP_NTZ` | Y | Passthrough metadata | `2026-01-16T00:00:00.000` | From RAW |
+### 3.2 `detected_store_visits.csv` (`3,487` rows) & `visit_zone_mapping.csv` (`3,487` rows)
+| Column | Type | Description |
+|---|---|---|
+| `visit_id` | `VARCHAR` | Primary Key (`VST_000001`–`VST_003487`) |
+| `user_id` | `VARCHAR` | Anonymized visitor (`500` unique) |
+| `store_id` | `VARCHAR` | Foreign Key to active store (`26` stores) |
+| `arrival_time`, `departure_time` | `TIMESTAMP` | First and last ping timestamps of visit cluster |
+| `dwell_time_minutes` | `FLOAT` | Visit duration (`5.0–180.0` min, mean `22.83`) |
+| `observation_count` | `INTEGER` | Consecutive pings within 50m radius ($\ge 2$) |
+| `min_distance_km` | `FLOAT` | Minimum distance from store center ($\le 0.05\text{ km}$) |
+| `visit_date` | `DATE` | ISO calendar date (`2026-11-01` – `2026-11-07`) |
+| `zone_id`, `zone_name`, `zone_type`, `is_within_zone` | `VARCHAR / BOOL` | Added by `visit_zone_mapping.csv` preserving strict 1:1 visit grain (`2,321` zoned, `1,166` `UNZONED`) |
 
 ---
 
-### 3.2 `STAGING.stg_retail_stores`
+## 4. dbt Analytical Marts (`data/processed/marts/`)
 
-> Validated retail store dimension.
-
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `store_id` | `VARCHAR(50)` | N | Trimmed store ID | `STR_00042` | Non-null; prefix validated |
-| `store_name` | `VARCHAR(255)` | N | Trimmed store name | `Fresh Mart Central` | Non-empty after trim |
-| `latitude` | `FLOAT` | N | Validated latitude | `51.5155` | Range [-90, 90] |
-| `longitude` | `FLOAT` | N | Validated longitude | `-0.0922` | Range [-180, 180] |
-| `store_category` | `VARCHAR(50)` | N | Lowercased category | `grocery` | Must be valid enum |
-| `opening_date` | `DATE` | Y | Store opening date | `2024-03-15` | ≤ current date |
-| `store_status` | `VARCHAR(20)` | N | Lowercased status | `active` | Must be valid enum |
-| `_loaded_at` | `TIMESTAMP_NTZ` | Y | Passthrough metadata | `2026-01-16T00:00:00.000` | From RAW |
+| Mart Table | Primary Key / Grain | Rows | Key Metrics |
+|---|---|---:|---|
+| `mart_store_footfall.csv` | `store_id` | `26` | `total_visits`, `unique_visitors`, `avg_dwell_time_minutes`, `daily_avg_footfall`, `store_footfall_rank`, `repeat_visit_rate_pct` |
+| `mart_hourly_footfall.csv` | `store_id, visit_date, hour_of_day` | varies (~2,000+) | `hourly_visits`, `hourly_unique_visitors`, `hourly_traffic_share_pct`, `is_peak_hour` |
+| `mart_daily_footfall.csv` | `store_id, visit_date` | `182` (`26 × 7` days) | `day_of_week_name`, `is_weekend`, `daily_visits`, `daily_unique_visitors`, `daily_vs_average_ratio`, `daily_performance_tier` |
+| `mart_zone_footfall.csv` | `zone_id` | `6` | `store_count`, `total_zone_visits`, `unique_visitors`, `avg_dwell_time_minutes`, `visits_per_sq_km`, `zone_vitality_rank` |
+| `mart_store_performance.csv` | `store_id` | `26` | `total_footfall`, `peak_hour`, `weekday_visits`, `weekend_visits`, `weekend_lift_ratio`, `portfolio_rank`, `category_rank` |
 
 ---
 
-### 3.3 `STAGING.stg_commercial_zones`
+## 5. Catchment & Cannibalization Datasets (`data/processed/`)
 
-> Validated commercial zone data with geometry.
-
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `zone_id` | `VARCHAR(50)` | N | Trimmed zone ID | `ZN_00007` | Non-null; prefix validated |
-| `zone_name` | `VARCHAR(255)` | N | Trimmed zone name | `Canary Wharf Mall` | Non-empty after trim |
-| `zone_type` | `VARCHAR(50)` | N | Lowercased zone type | `mall` | Must be valid enum |
-| `geometry` | `VARCHAR(16777216)` | N | Validated WKT geometry | `POLYGON((-0.1 51.5, ...))` | Valid WKT; non-empty |
-| `area_sq_km` | `FLOAT` | N | Zone area in km² | `0.4500` | > 0 |
-| `_loaded_at` | `TIMESTAMP_NTZ` | Y | Passthrough metadata | `2026-01-16T00:00:00.000` | From RAW |
-
----
-
-### 3.4 `STAGING.stg_store_visits`
-
-> Derived store visit events from GPS proximity analysis.
-
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `visit_id` | `VARCHAR(100)` | N | Unique visit identifier | `VST_USR00001_STR00042_20260115` | Non-null; `VST_` prefix |
-| `user_id` | `VARCHAR(50)` | N | Visiting user | `USR_00001` | Must exist in stg_gps_mobility |
-| `store_id` | `VARCHAR(50)` | N | Visited store | `STR_00042` | Must exist in stg_retail_stores |
-| `arrival_time` | `TIMESTAMP_NTZ` | N | Visit start (UTC) | `2026-01-15T09:30:00.000` | < departure_time |
-| `departure_time` | `TIMESTAMP_NTZ` | N | Visit end (UTC) | `2026-01-15T10:15:00.000` | > arrival_time |
-| `dwell_time_minutes` | `FLOAT` | N | Duration of visit | `45.0` | > 0; = DATEDIFF(min, arrival, departure) |
-| `distance_km` | `FLOAT` | N | User-to-store distance | `0.250` | ≥ 0; reasonable upper bound (< 50 km) |
-| `visit_date` | `DATE` | N | Date of the visit | `2026-01-15` | Derived: `CAST(arrival_time AS DATE)` |
-
----
-
-## 4. INTERMEDIATE Schema
-
-### 4.1 `INTERMEDIATE.int_store_daily_footfall`
-
-> Daily footfall aggregation per store.
-
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `store_id` | `VARCHAR(50)` | N | Store identifier | `STR_00042` | FK to stg_retail_stores |
-| `visit_date` | `DATE` | N | Date of aggregation | `2026-01-15` | Valid date |
-| `total_visits` | `INTEGER` | N | Total visit count | `127` | ≥ 0 |
-| `unique_visitors` | `INTEGER` | N | Distinct visitor count | `89` | ≥ 0; ≤ total_visits |
-| `avg_dwell_time` | `FLOAT` | N | Mean dwell time (min) | `23.5` | ≥ 0 |
-| `total_dwell_time` | `FLOAT` | N | Sum of dwell times (min) | `2984.5` | ≥ 0 |
-
----
-
-### 4.2 `INTERMEDIATE.int_store_hourly_footfall`
-
-> Hourly footfall breakdown per store per day.
-
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `store_id` | `VARCHAR(50)` | N | Store identifier | `STR_00042` | FK to stg_retail_stores |
-| `visit_date` | `DATE` | N | Date of aggregation | `2026-01-15` | Valid date |
-| `hour_of_day` | `INTEGER` | N | Hour (0–23) | `14` | Range [0, 23] |
-| `visit_count` | `INTEGER` | N | Visits in this hour | `18` | ≥ 0 |
-| `unique_visitors` | `INTEGER` | N | Distinct visitors this hour | `15` | ≥ 0; ≤ visit_count |
-
----
-
-### 4.3 `INTERMEDIATE.int_store_catchment_points`
-
-> Individual user-to-store proximity records for catchment mapping.
-
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `store_id` | `VARCHAR(50)` | N | Store identifier | `STR_00042` | FK to stg_retail_stores |
-| `user_id` | `VARCHAR(50)` | N | User identifier | `USR_00001` | FK to stg_gps_mobility |
-| `user_latitude` | `FLOAT` | N | User centroid latitude | `51.5100` | Range [-90, 90] |
-| `user_longitude` | `FLOAT` | N | User centroid longitude | `-0.1050` | Range [-180, 180] |
-| `distance_km` | `FLOAT` | N | Haversine distance (km) | `1.250` | ≥ 0 |
-| `visit_count` | `INTEGER` | N | Total visits by this user | `5` | ≥ 1 |
-
----
-
-### 4.4 `INTERMEDIATE.int_zone_store_mapping`
-
-> Maps each store to the commercial zone it resides in.
-
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `zone_id` | `VARCHAR(50)` | N | Zone identifier | `ZN_00007` | FK to stg_commercial_zones |
-| `store_id` | `VARCHAR(50)` | N | Store identifier | `STR_00042` | FK to stg_retail_stores |
-| `store_name` | `VARCHAR(255)` | N | Store name | `Fresh Mart Central` | Non-empty |
-| `is_within_zone` | `BOOLEAN` | N | Spatial containment flag | `TRUE` | TRUE or FALSE |
-
----
-
-## 5. MARTS Schema
-
-### 5.1 `MARTS.mart_store_footfall_summary`
-
-> Lifetime footfall summary per store.
-
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `store_id` | `VARCHAR(50)` | N | Store identifier | `STR_00042` | Unique per row |
-| `store_name` | `VARCHAR(255)` | N | Store name | `Fresh Mart Central` | Non-empty |
-| `store_category` | `VARCHAR(50)` | N | Store category | `grocery` | Valid enum |
-| `total_visits` | `INTEGER` | N | Lifetime total visits | `3854` | ≥ 0 |
-| `unique_visitors` | `INTEGER` | N | Lifetime unique visitors | `1203` | ≥ 0; ≤ total_visits |
-| `avg_daily_visits` | `FLOAT` | N | Mean visits per day | `128.5` | ≥ 0 |
-| `avg_dwell_minutes` | `FLOAT` | N | Mean dwell time (min) | `22.3` | ≥ 0 |
-| `peak_hour` | `INTEGER` | N | Busiest hour (0–23) | `13` | Range [0, 23] |
-| `busiest_day` | `INTEGER` | N | Busiest day of week | `5` | Range [0, 6] |
-
----
-
-### 5.2 `MARTS.mart_hourly_traffic_patterns`
-
-> Hourly traffic distribution for time-of-day & day-of-week analysis.
-
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `store_id` | `VARCHAR(50)` | N | Store identifier | `STR_00042` | FK |
-| `store_name` | `VARCHAR(255)` | N | Store name | `Fresh Mart Central` | Non-empty |
-| `hour_of_day` | `INTEGER` | N | Hour (0–23) | `14` | Range [0, 23] |
-| `day_of_week` | `INTEGER` | N | Day (0=Mon…6=Sun) | `2` | Range [0, 6] |
-| `avg_visits` | `FLOAT` | N | Average visits | `15.7` | ≥ 0 |
-| `pct_of_daily_traffic` | `FLOAT` | N | % of daily traffic | `8.45` | Range [0, 100]; sum per store/day ≈ 100 |
-
----
-
-### 5.3 `MARTS.mart_store_catchment_areas`
-
-> Store catchment area geographic summary.
-
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `store_id` | `VARCHAR(50)` | N | Store identifier | `STR_00042` | Unique per row |
-| `store_name` | `VARCHAR(255)` | N | Store name | `Fresh Mart Central` | Non-empty |
-| `catchment_radius_km` | `FLOAT` | N | Effective radius (90th pctl) | `2.500` | > 0 |
-| `total_users_in_catchment` | `INTEGER` | N | Users within catchment | `342` | ≥ 0 |
-| `avg_distance_km` | `FLOAT` | N | Mean user distance | `1.150` | ≥ 0 |
-| `max_distance_km` | `FLOAT` | N | Maximum user distance | `4.800` | ≥ avg_distance_km |
-| `catchment_area_sq_km` | `FLOAT` | N | π × r² (approx.) | `19.6350` | > 0 |
-
----
-
-### 5.4 `MARTS.mart_catchment_overlap`
-
-> Pairwise store catchment overlap analysis.
-
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `store_id_a` | `VARCHAR(50)` | N | First store (alphabetically) | `STR_00010` | store_id_a < store_id_b |
-| `store_id_b` | `VARCHAR(50)` | N | Second store | `STR_00042` | store_id_b > store_id_a |
-| `store_name_a` | `VARCHAR(255)` | N | Name of store A | `City Books` | Non-empty |
-| `store_name_b` | `VARCHAR(255)` | N | Name of store B | `Fresh Mart Central` | Non-empty |
-| `shared_users` | `INTEGER` | N | Users visiting both | `47` | ≥ 0 |
-| `overlap_pct_a` | `FLOAT` | N | % of A's users shared | `12.50` | Range [0, 100] |
-| `overlap_pct_b` | `FLOAT` | N | % of B's users shared | `8.75` | Range [0, 100] |
-| `distance_between_stores_km` | `FLOAT` | N | Haversine between stores | `0.850` | > 0 |
-
----
-
-### 5.5 `MARTS.mart_cannibalization_risk`
-
-> Cannibalization risk scoring for store pairs.
-
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `store_id_a` | `VARCHAR(50)` | N | First store | `STR_00010` | store_id_a < store_id_b |
-| `store_id_b` | `VARCHAR(50)` | N | Second store | `STR_00042` | store_id_b > store_id_a |
-| `store_name_a` | `VARCHAR(255)` | N | Name of store A | `City Books` | Non-empty |
-| `store_name_b` | `VARCHAR(255)` | N | Name of store B | `Fresh Mart Central` | Non-empty |
-| `shared_visitors` | `INTEGER` | N | Count of shared visitors | `47` | ≥ 0 |
-| `cannibalization_score` | `FLOAT` | N | Composite risk score | `0.72` | Range [0.0, 1.0] |
-| `risk_level` | `VARCHAR(10)` | N | Categorical risk label | `high` | Enum: low / medium / high |
-| `distance_km` | `FLOAT` | N | Distance between stores | `0.850` | > 0 |
-| `same_category` | `BOOLEAN` | N | Same store category? | `TRUE` | TRUE or FALSE |
-
----
-
-### 5.6 `MARTS.mart_zone_performance`
-
-> Zone-level performance metrics for commercial area benchmarking.
-
-| Column | Data Type | Nullable | Description | Example Value | Validation Rules |
-|--------|-----------|----------|-------------|---------------|-----------------|
-| `zone_id` | `VARCHAR(50)` | N | Zone identifier | `ZN_00007` | Unique per row |
-| `zone_name` | `VARCHAR(255)` | N | Zone name | `Canary Wharf Mall` | Non-empty |
-| `zone_type` | `VARCHAR(50)` | N | Zone classification | `mall` | Valid enum |
-| `num_stores` | `INTEGER` | N | Stores in zone | `12` | ≥ 0 |
-| `total_zone_visits` | `INTEGER` | N | Sum of all store visits | `15420` | ≥ 0 |
-| `avg_store_visits` | `FLOAT` | N | Mean visits per store | `1285.0` | ≥ 0 |
-| `total_unique_visitors` | `INTEGER` | N | Distinct visitors in zone | `4230` | ≥ 0 |
-| `zone_density_score` | `FLOAT` | N | Visits per km² | `34266.7` | ≥ 0; = total_zone_visits / area_sq_km |
-
----
-
-## 6. Enumeration Reference
-
-### `store_category`
-
-| Value | Description |
-|-------|-------------|
-| `grocery` | Supermarkets and food stores |
-| `fashion` | Clothing and apparel retailers |
-| `electronics` | Consumer electronics stores |
-| `restaurant` | Dining establishments |
-| `pharmacy` | Pharmacies and drugstores |
-| `convenience` | Convenience / corner stores |
-| `department_store` | Large multi-category department stores |
-
-### `zone_type`
-
-| Value | Description |
-|-------|-------------|
-| `mall` | Enclosed shopping mall / centre |
-| `high_street` | Traditional high-street retail corridor |
-| `retail_park` | Out-of-town retail park |
-| `market` | Open-air or covered market area |
-| `commercial_district` | Mixed-use commercial / business district |
-
-### `store_status`
-
-| Value | Description |
-|-------|-------------|
-| `active` | Currently operating |
-| `inactive` | Temporarily not operating |
-| `closed` | Permanently closed |
-
-### `risk_level`
-
-| Value | Score Range | Description |
-|-------|------------|-------------|
-| `low` | 0.00 – 0.33 | Minimal cannibalization concern |
-| `medium` | 0.34 – 0.66 | Moderate overlap; monitor |
-| `high` | 0.67 – 1.00 | Significant cannibalization risk; action recommended |
-
----
-
-*End of Data Dictionary*
+- **`distance_based_catchment.csv` (`87` rows):** Store $\times$ Distance Band (`Primary 0–1km`, `Secondary 1–3km`, `Tertiary 3–5km`, `Extended >5km`) with `unique_visitors`, `total_visits`, `average_distance_km`, `median_distance_km`, `visitor_percentage`, `visit_percentage`.
+- **`visitor_origin_catchment.csv` (`143` rows):** Store $\times$ `origin_zone_id` spatial attribution.
+- **`store_catchment_summary.csv` (`26` rows):** Store-level catchment profile (`Hyper-Local (Walkable)` `14`, `District-Level` `4`, `Regional Destination` `8`).
+- **`store_catchment_geometries/store_catchment_geometries.csv` (`78` rows):** 36-vertex WGS84 polygon rings (`1.0`, `3.0`, `5.0` km radii) per store.
+- **`catchment_overlap.csv` (`325` pairs):** `store_a_id < store_b_id`, `distance_between_stores_km`, `intersection_area_sq_km`, `store_a_overlap_percentage`, `store_b_overlap_percentage`, `intersection_over_union`, `overlap_category`.
+- **`shared_visitor_analysis.csv` (`325` pairs):** `shared_visitors`, `shared_visitor_pct_a`, `shared_visitor_pct_b`, `avg_shared_visitor_pct`, `jaccard_similarity`.
+- **`cannibalization_risk_scores.csv` (`325` pairs):** Component scores (`overlap_score`, `shared_visitor_score`, `proximity_score`, `jaccard_score`, `zone_score`), `category_multiplier`, `cannibalization_risk_score` (`0–100`), `risk_tier` (`High Risk`, `Medium Risk`, `Low Risk`), `relationship_type`.
+- **`store_cannibalization_summary.csv` (`26` rows):** Peer counts per tier, `max_cannibalization_risk_score`, `highest_risk_peer_store_name`, `overall_store_vulnerability`.

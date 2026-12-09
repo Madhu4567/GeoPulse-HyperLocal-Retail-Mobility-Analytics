@@ -85,3 +85,6 @@ htmlcov/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Local AI Session Memory (excluded from GitHub)
+AI_README.md

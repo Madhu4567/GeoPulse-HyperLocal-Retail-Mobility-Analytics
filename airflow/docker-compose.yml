@@ -1,0 +1,19 @@
+# GeoPulse Local Apache Airflow Stack (Linux / Docker Desktop)
+# Usage: docker compose -f airflow/docker-compose.yml up -d
+services:
+  airflow-standalone:
+    image: apache/airflow:2.9.3-python3.12
+    container_name: geopulse_airflow
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=SequentialExecutor
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=False
+      - PYTHONPATH=/opt/geopulse
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ../:/opt/geopulse
+    ports:
+      - "8080:8080"
+    command: >
+      bash -c "pip install --no-cache-dir pandas numpy shapely haversine &&
+               airflow standalone"
