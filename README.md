@@ -32,16 +32,37 @@ reports/              # Findings and charts
 docs/                 # Architecture and scope
 
 
-## Milestones
-1. Define schema and generate synthetic GPS pings.
-2. Validate coordinates and timestamps.
-3. Design Snowflake tables and load data if account access is available.
-4. Implement point-in-polygon spatial joins.
-5. Aggregate hourly footfall with dbt.
-6. Estimate catchment overlap.
-7. Visualize results with Kepler.gl.
-8. Add orchestration and tests.
-9. ## Project Implementation – Work Completed
+## Project Milestones – Completed
+
+1. Set up the project repository and development structure.
+2. Generated 5,000 synthetic GPS records for 100 devices across 20 retail stores.
+3. Implemented data quality validation and nearest-store mapping using the Haversine formula.
+4. Developed store-level GPS activity, hourly activity, and peak-hour analysis.
+5. Implemented store catchment and proximity analysis.
+6. Developed device mobility insights using shared-device counts and Jaccard similarity.
+7. Implemented potential cannibalization analysis and store risk classification.
+8. Created consolidated store analytics and automated data quality tests.
+9. Developed interactive Streamlit and Power BI dashboards.
+ ## Project Implementation – Work Completed
+
+## Project Architecture
+
+```mermaid
+flowchart TD
+    A["Synthetic GPS Data"] --> B["Python Data Processing"]
+    B --> C["Haversine Nearest-Store Mapping"]
+    C --> D["Store-Level Analytics"]
+    D --> E["Hourly and Peak-Hour Analysis"]
+    D --> F["Catchment and Proximity Analysis"]
+    D --> G["Device Mobility and Jaccard Similarity"]
+    E --> H["Consolidated Store Insights"]
+    F --> H
+    G --> H
+    H --> I["Potential Cannibalization and Risk Classification"]
+    I --> J["Data Quality Validation"]
+    J --> K["Streamlit Dashboard"]
+    J --> L["Power BI Dashboard"]
+```
 
 The GeoPulse project is developed in multiple phases, covering synthetic data generation, spatial processing, analytics, data quality validation, and dashboard development.
 
@@ -106,11 +127,10 @@ The GeoPulse project is developed in multiple phases, covering synthetic data ge
 - Enabled users to explore the generated analytical results.
 
 **8. Power BI Dashboard**
-- Started developing an executive reporting dashboard using Power BI.
+- Developed an executive reporting dashboard using Power BI.
 - Created KPI cards for total stores, GPS pings, distinct devices, average distance, and potential overlap pairs.
-- Added store risk distribution and store performance visuals.
-- Additional visuals and formatting are in progress.
-
+- Added store performance, hourly GPS activity, store risk classification, and risk distribution visuals.
+- Applied consistent dark blue formatting across dashboard visuals.
 ### Project Results and Key Metrics
 
 | Metric | Result |
@@ -145,10 +165,11 @@ The GeoPulse project is developed in multiple phases, covering synthetic data ge
 
 ### Current Project Status
 
-Core data generation, spatial processing, analytics modules, data quality validation, and Streamlit dashboard development have been completed.
+All core project components have been completed, including synthetic data generation, spatial processing, store-level analytics, mobility analysis, potential cannibalization analysis, risk classification, and data quality validation.
 
-Power BI executive dashboard development is currently in progress. Further enhancements and integrations are planned.
+The interactive Streamlit dashboard and Power BI executive dashboard have been developed and verified. All 8 automated tests are passing.
 
+The project is available on GitHub with the latest code, documentation, and Power BI dashboard.
 ## Quick start
 Python 3.10+ recommended.
 bash
